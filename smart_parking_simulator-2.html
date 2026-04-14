@@ -1,0 +1,562 @@
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Parking Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#f5f5f3;color:#1a1a18;font-size:14px}
+.app{display:grid;grid-template-columns:1fr 300px;grid-template-rows:auto auto 1fr;min-height:100vh;gap:0}
+.topbar{grid-column:1/-1;background:#1a1a18;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:52px}
+.topbar-title{font-size:16px;font-weight:500;letter-spacing:-0.02em}
+.topbar-tabs{display:flex;gap:0}
+.tab{padding:0 18px;height:52px;display:flex;align-items:center;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;color:rgba(255,255,255,0.55);transition:color .15s,border-color .15s}
+.tab.active{color:#fff;border-bottom-color:#fff}
+.tab:hover{color:#fff}
+.stats-bar{grid-column:1/-1;background:#fff;border-bottom:0.5px solid #e0dfd8;display:flex;gap:0;overflow-x:auto}
+.stat-pill{padding:12px 24px;border-right:0.5px solid #e0dfd8;min-width:120px;flex-shrink:0}
+.stat-pill-label{font-size:11px;color:#888;margin-bottom:3px}
+.stat-pill-value{font-size:22px;font-weight:500}
+.stat-pill-value.green{color:#2d6e3a}
+.stat-pill-value.red{color:#b03030}
+.stat-pill-value.blue{color:#1b5a96}
+.stat-pill-value.amber{color:#7a4f00}
+.main{background:#f5f5f3;padding:16px;overflow-y:auto}
+.sidebar{background:#fff;border-left:0.5px solid #e0dfd8;padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border:0.5px solid #e0dfd8;border-radius:12px;padding:14px}
+.card-title{font-size:13px;font-weight:500;margin-bottom:10px;color:#1a1a18}
+.floor-switcher{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.floor-btn{padding:5px 12px;border:0.5px solid #d0cfc8;border-radius:6px;background:#fff;font-size:12px;cursor:pointer;transition:background .12s}
+.floor-btn.active{background:#1a1a18;color:#fff;border-color:#1a1a18}
+.view-toggle{display:flex;gap:0;border:0.5px solid #d0cfc8;border-radius:8px;overflow:hidden;margin-bottom:12px;width:fit-content}
+.view-btn{padding:5px 14px;background:#fff;border:none;font-size:12px;cursor:pointer;transition:background .12s}
+.view-btn.active{background:#1a1a18;color:#fff}
+.lot-wrap{background:#fff;border:0.5px solid #e0dfd8;border-radius:12px;padding:14px}
+.lot-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.lot-label{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.04em}
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+.legend-item{display:flex;align-items:center;gap:4px;font-size:10px;color:#666}
+.legend-dot{width:10px;height:10px;border-radius:2px}
+.lot-grid{display:grid;gap:3px}
+.spot{width:100%;aspect-ratio:2.2/1;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;border:1.5px solid transparent;transition:transform .12s;font-size:8px;font-weight:500;user-select:none;position:relative}
+.spot:hover{transform:scale(1.07);z-index:5}
+.spot.empty-regular{background:#e4f0e8;border-color:#7bc88a;color:#2d6e3a}
+.spot.empty-ev{background:#dce8f7;border-color:#5d9fd4;color:#1b5a96}
+.spot.empty-disabled{background:#eae0f5;border-color:#9c6dcc;color:#5a2d8a}
+.spot.empty-large{background:#fef3de;border-color:#e0a440;color:#7a4f00}
+.spot.occupied-regular{background:#fde8e8;border-color:#c75050;color:#7a1515}
+.spot.occupied-ev{background:#c8dff5;border-color:#3a7fc1;color:#0e3f72}
+.spot.occupied-disabled{background:#d8c5ef;border-color:#7a4db0;color:#3e1870}
+.spot.occupied-large{background:#f5e4c0;border-color:#c4872a;color:#6b3600}
+.spot.highlighted{outline:2.5px solid #f5a623;outline-offset:1px;z-index:10;transform:scale(1.1)}
+.spot.heat-low{background:#e4f0e8!important;border-color:#7bc88a!important}
+.spot.heat-med{background:#fff3c8!important;border-color:#e0a440!important}
+.spot.heat-high{background:#ffe0c0!important;border-color:#e08020!important}
+.spot.heat-max{background:#fdd0c0!important;border-color:#c75050!important}
+.spot-icon{font-size:11px;line-height:1}
+.spot-id{font-size:7px;opacity:.7}
+.entry-row{display:grid;gap:3px;margin-bottom:6px}
+.entry-cell{height:18px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:500}
+.entry-marker{background:#1a1a18;color:#fff}
+.road-divider{height:8px;background:#d0cfc8;border-radius:3px;margin:6px 0;display:flex;align-items:center;padding:0 8px;font-size:9px;color:#888;letter-spacing:.03em}
+select,input[type=text]{width:100%;font-size:13px;padding:7px 9px;border-radius:8px;border:0.5px solid #d0cfc8;background:#f8f7f4;color:#1a1a18;margin-bottom:0}
+.form-row{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}
+.form-label{font-size:11px;color:#666}
+.btn{width:100%;padding:8px;border-radius:8px;border:0.5px solid #d0cfc8;background:#f8f7f4;color:#1a1a18;font-size:13px;cursor:pointer;transition:background .12s;font-weight:500}
+.btn:hover{background:#eeede8}
+.btn-primary{background:#1a1a18;color:#fff;border-color:#1a1a18}
+.btn-primary:hover{background:#333}
+.btn-danger{background:#fee2e2;border-color:#e05050;color:#7a1515}
+.btn-danger:hover{background:#fcc}
+.btn-github{background:#24292e;color:#fff;border-color:#24292e;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn-github:hover{background:#444d56}
+.assign-box{background:#fffbea;border:1px solid #e0c040;border-radius:8px;padding:10px;font-size:12px;color:#5a4000;display:none;margin-top:6px}
+.assign-box.show{display:block}
+.assign-spot{font-size:20px;font-weight:500;color:#7a4f00}
+.assign-detail{color:#7a6000;font-size:11px;margin-top:2px}
+.log{max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.log-entry{font-size:11px;padding:5px 8px;border-radius:6px;background:#f5f5f3;color:#666;border-left:2.5px solid #d0cfc8}
+.log-entry.in{border-left-color:#7bc88a}
+.log-entry.out{border-left-color:#c75050}
+.log-entry.ev{border-left-color:#5d9fd4}
+.receipt-modal{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:100;display:none}
+.receipt-modal.show{display:flex}
+.receipt{background:#fff;border-radius:12px;padding:24px;width:280px;font-size:13px}
+.receipt-title{font-size:16px;font-weight:500;margin-bottom:12px;text-align:center}
+.receipt-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:0.5px solid #e0dfd8}
+.receipt-total{display:flex;justify-content:space-between;padding:8px 0;font-size:16px;font-weight:500;margin-top:4px}
+.chart-section{background:#fff;border:0.5px solid #e0dfd8;border-radius:12px;padding:14px;margin-top:12px}
+.chart-title{font-size:13px;font-weight:500;margin-bottom:10px}
+.heatmap-legend{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:11px;color:#666}
+.heatmap-grad{display:flex;gap:2px;align-items:center}
+.heatmap-swatch{width:18px;height:12px;border-radius:2px}
+.modal-wrap{position:relative}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="topbar">
+  <div class="topbar-title">SmartPark Simulator</div>
+  <div class="topbar-tabs">
+    <div class="tab active" onclick="switchTab('lot')">Lot view</div>
+    <div class="tab" onclick="switchTab('heatmap')">Heatmap</div>
+    <div class="tab" onclick="switchTab('analytics')">Analytics</div>
+    <div class="tab" onclick="switchTab('billing')">Billing</div>
+  </div>
+  <div style="font-size:11px;color:rgba(255,255,255,.4)" id="clock">12:53:29 PM</div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat-pill"><div class="stat-pill-label">Total spots</div><div class="stat-pill-value" id="s-total">180</div></div>
+  <div class="stat-pill"><div class="stat-pill-label">Available</div><div class="stat-pill-value green" id="s-avail">164</div></div>
+  <div class="stat-pill"><div class="stat-pill-label">Occupied</div><div class="stat-pill-value red" id="s-occ">16</div></div>
+  <div class="stat-pill"><div class="stat-pill-label">EV charging</div><div class="stat-pill-value blue" id="s-ev">4</div></div>
+  <div class="stat-pill"><div class="stat-pill-label">Occupancy %</div><div class="stat-pill-value amber" id="s-pct">9%</div></div>
+  <div class="stat-pill"><div class="stat-pill-label">Revenue today</div><div class="stat-pill-value green" id="s-rev">₹0</div></div>
+</div>
+
+<div class="main" id="main-lot">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+    <div class="floor-switcher" id="floor-switcher"><div class="floor-btn active">Floor 1</div><div class="floor-btn">Floor 2</div><div class="floor-btn">Floor 3</div></div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#7bc88a"></div>Regular</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#5d9fd4"></div>EV dock</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#9c6dcc"></div>Accessible</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e0a440"></div>Large</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#c75050"></div>Occupied</div>
+    </div>
+  </div>
+  <div class="lot-wrap">
+    <div class="lot-label" id="lot-label">Floor 1 — Parking layout</div>
+    <div id="lot-grid" class="lot-grid" style="margin-top: 10px; grid-template-columns: repeat(10, 1fr);"><div style="display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-bottom: 6px;"><div class="entry-cell entry-marker" style="height: 16px;">← IN</div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell" style="height: 16px;"></div><div class="entry-cell entry-marker" style="height: 16px;">OUT →</div></div><div class="spot empty-disabled" title="F1-P01 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P01</div></div><div class="spot empty-disabled" title="F1-P02 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P02</div></div><div class="spot occupied-disabled" title="F1-P03 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P03</div></div><div class="spot occupied-disabled" title="F1-P04 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P04</div></div><div class="spot empty-disabled" title="F1-P05 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P05</div></div><div class="spot empty-disabled" title="F1-P06 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P06</div></div><div class="spot empty-disabled" title="F1-P07 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P07</div></div><div class="spot empty-disabled" title="F1-P08 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P08</div></div><div class="spot empty-disabled" title="F1-P09 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P09</div></div><div class="spot empty-disabled" title="F1-P10 · disabled · empty"><div class="spot-icon" style="font-size:11px">♿</div><div class="spot-id">P10</div></div><div style="grid-column-start: 1; grid-column-end: -1; height: 6px; background: rgb(232, 231, 224); border-radius: 2px; margin: 3px 0px;"></div><div class="spot empty-ev" title="F1-P11 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P11</div></div><div class="spot empty-ev" title="F1-P12 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P12</div></div><div class="spot occupied-ev" title="F1-P13 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">🔌</div><div class="spot-id">P13</div></div><div class="spot occupied-ev" title="F1-P14 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">🔌</div><div class="spot-id">P14</div></div><div class="spot empty-ev" title="F1-P15 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P15</div></div><div class="spot empty-ev" title="F1-P16 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P16</div></div><div class="spot empty-ev" title="F1-P17 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P17</div></div><div class="spot empty-ev" title="F1-P18 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P18</div></div><div class="spot empty-ev" title="F1-P19 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P19</div></div><div class="spot empty-ev" title="F1-P20 · ev · empty"><div class="spot-icon" style="font-size:11px">⚡</div><div class="spot-id">P20</div></div><div style="grid-column-start: 1; grid-column-end: -1; height: 6px; background: rgb(232, 231, 224); border-radius: 2px; margin: 3px 0px;"></div><div class="spot empty-regular" title="F1-P21 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P21</div></div><div class="spot empty-regular" title="F1-P22 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P22</div></div><div class="spot occupied-regular" title="F1-P23 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P23</div></div><div class="spot empty-regular" title="F1-P24 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P24</div></div><div class="spot empty-regular" title="F1-P25 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P25</div></div><div class="spot occupied-regular" title="F1-P26 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P26</div></div><div class="spot empty-regular" title="F1-P27 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P27</div></div><div class="spot empty-regular" title="F1-P28 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P28</div></div><div class="spot empty-regular" title="F1-P29 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P29</div></div><div class="spot empty-regular" title="F1-P30 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P30</div></div><div style="grid-column-start: 1; grid-column-end: -1; height: 6px; background: rgb(232, 231, 224); border-radius: 2px; margin: 3px 0px;"></div><div class="spot occupied-regular" title="F1-P31 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P31</div></div><div class="spot empty-regular" title="F1-P32 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P32</div></div><div class="spot empty-regular" title="F1-P33 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P33</div></div><div class="spot empty-regular" title="F1-P34 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P34</div></div><div class="spot empty-regular" title="F1-P35 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P35</div></div><div class="spot occupied-regular" title="F1-P36 · DEMO (medium)"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P36</div></div><div class="spot empty-regular" title="F1-P37 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P37</div></div><div class="spot empty-regular" title="F1-P38 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P38</div></div><div class="spot empty-regular" title="F1-P39 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P39</div></div><div class="spot empty-regular" title="F1-P40 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P40</div></div><div style="grid-column-start: 1; grid-column-end: -1; height: 6px; background: rgb(232, 231, 224); border-radius: 2px; margin: 3px 0px;"></div><div class="spot empty-large" title="F1-P41 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P41</div></div><div class="spot empty-large" title="F1-P42 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P42</div></div><div class="spot empty-large" title="F1-P43 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P43</div></div><div class="spot empty-large" title="F1-P44 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P44</div></div><div class="spot empty-large" title="F1-P45 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P45</div></div><div class="spot empty-large" title="F1-P46 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P46</div></div><div class="spot empty-large" title="F1-P47 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P47</div></div><div class="spot empty-large" title="F1-P48 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P48</div></div><div class="spot empty-large" title="F1-P49 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P49</div></div><div class="spot empty-large" title="F1-P50 · large · empty"><div class="spot-icon" style="font-size:11px">🚛</div><div class="spot-id">P50</div></div><div style="grid-column-start: 1; grid-column-end: -1; height: 6px; background: rgb(232, 231, 224); border-radius: 2px; margin: 3px 0px;"></div><div class="spot empty-regular" title="F1-P51 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P51</div></div><div class="spot empty-regular" title="F1-P52 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P52</div></div><div class="spot empty-regular" title="F1-P53 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P53</div></div><div class="spot empty-regular" title="F1-P54 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P54</div></div><div class="spot empty-regular" title="F1-P55 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P55</div></div><div class="spot empty-regular" title="F1-P56 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P56</div></div><div class="spot empty-regular" title="F1-P57 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P57</div></div><div class="spot empty-regular" title="F1-P58 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P58</div></div><div class="spot empty-regular" title="F1-P59 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P59</div></div><div class="spot empty-regular" title="F1-P60 · regular · empty"><div class="spot-icon" style="font-size:11px">🚗</div><div class="spot-id">P60</div></div></div>
+  </div>
+</div>
+
+<div class="main" id="main-heatmap" style="display:none">
+  <div class="lot-wrap">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+      <div class="lot-label">Usage heatmap — all floors</div>
+      <div class="heatmap-legend">
+        <span>Low</span>
+        <div class="heatmap-grad">
+          <div class="heatmap-swatch" style="background:#e4f0e8"></div>
+          <div class="heatmap-swatch" style="background:#fff3c8"></div>
+          <div class="heatmap-swatch" style="background:#ffe0c0"></div>
+          <div class="heatmap-swatch" style="background:#fdd0c0"></div>
+        </div>
+        <span>High</span>
+      </div>
+    </div>
+    <div id="heatmap-grid"></div>
+  </div>
+</div>
+
+<div class="main" id="main-analytics" style="display:none">
+  <div class="chart-section">
+    <div class="chart-title">Hourly occupancy today</div>
+    <div style="position:relative;height:220px"><canvas id="chart-hourly" role="img" aria-label="Hourly parking occupancy chart"></canvas></div>
+  </div>
+  <div class="chart-section">
+    <div class="chart-title">Spot type utilisation</div>
+    <div style="position:relative;height:200px"><canvas id="chart-types" role="img" aria-label="Spot type utilisation bar chart"></canvas></div>
+  </div>
+  <div class="chart-section">
+    <div class="chart-title">Revenue by floor (today)</div>
+    <div style="position:relative;height:180px"><canvas id="chart-revenue" role="img" aria-label="Revenue by floor bar chart"></canvas></div>
+  </div>
+</div>
+
+<div class="main" id="main-billing" style="display:none">
+  <div class="card">
+    <div class="card-title">Billing calculator</div>
+    <div class="form-row"><div class="form-label">Spot ID</div><input type="text" id="bill-spot" placeholder="e.g. F1-P05"></div>
+    <div class="form-row"><div class="form-label">Duration (hours)</div><input type="number" id="bill-hours" min="0.5" step="0.5" value="2" style="width:100%"></div>
+    <div class="form-row"><div class="form-label">Vehicle type</div>
+      <select id="bill-type">
+        <option value="regular">Regular</option>
+        <option value="ev">EV (includes charging)</option>
+        <option value="large">Large vehicle</option>
+        <option value="disabled">Disability permit</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" style="margin-top:4px" onclick="calcBill()">Generate receipt</button>
+    <div id="bill-output" style="margin-top:10px"></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="card-title">Tariff structure</div>
+    <table style="width:100%;font-size:12px;border-collapse:collapse">
+      <tbody><tr style="color:#888"><td style="padding:4px 0">Type</td><td style="text-align:right">Base/hr</td><td style="text-align:right">After 3hr</td></tr>
+      <tr><td style="padding:4px 0;border-top:0.5px solid #e0dfd8">Regular</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹40</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹30</td></tr>
+      <tr><td style="padding:4px 0;border-top:0.5px solid #e0dfd8">EV + charging</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹60</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹45</td></tr>
+      <tr><td style="padding:4px 0;border-top:0.5px solid #e0dfd8">Large vehicle</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹70</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹55</td></tr>
+      <tr><td style="padding:4px 0;border-top:0.5px solid #e0dfd8">Disability permit</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹20</td><td style="text-align:right;border-top:0.5px solid #e0dfd8">₹15</td></tr>
+    </tbody></table>
+    <div style="font-size:11px;color:#888;margin-top:8px">Lost-ticket flat fee: ₹300 &nbsp;·&nbsp; Monthly pass: ₹2,499</div>
+  </div>
+</div>
+
+<div class="sidebar">
+  <div class="card">
+    <div class="card-title">Incoming vehicle</div>
+    <div class="form-row"><div class="form-label">Vehicle type</div>
+      <select id="v-type">
+        <option value="regular">Regular car</option>
+        <option value="ev">Electric vehicle</option>
+        <option value="large">Large / SUV / Truck</option>
+        <option value="disabled">Disability permit</option>
+      </select>
+    </div>
+    <div class="form-row"><div class="form-label">Plate / ID</div>
+      <input type="text" id="v-plate" placeholder="e.g. KA 01 AB 1234">
+    </div>
+    <div class="form-row"><div class="form-label">Duration</div>
+      <select id="v-dur">
+        <option value="short">Short (&lt; 1 hr)</option>
+        <option value="medium">Medium (1–3 hrs)</option>
+        <option value="long">Long (3+ hrs)</option>
+      </select>
+    </div>
+    <div class="form-row"><div class="form-label">Floor preference</div>
+      <select id="v-floor">
+        <option value="auto">Auto-assign (closest)</option>
+        <option value="0">Floor 1</option>
+        <option value="1">Floor 2</option>
+        <option value="2">Floor 3</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" onclick="assignSpot()">Assign best spot</button>
+    <div class="assign-box" id="assign-box">
+      <div>Spot: <span class="assign-spot" id="assigned-id">—</span></div>
+      <div class="assign-detail" id="assigned-detail"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Exit vehicle</div>
+    <div class="form-row"><div class="form-label">Occupied spot</div><select id="exit-spot"></select></div>
+    <button class="btn btn-danger" onclick="exitVehicle()">Release &amp; bill</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Activity log</div>
+    <div class="log" id="log"><div class="log-entry in">12:53 PM  SmartPark online — 3 floors, 180 spots ready</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Export project</div>
+    <div style="font-size:11px;color:#888;margin-bottom:8px">Download this simulator as a self-contained HTML file ready to commit to GitHub.</div>
+    <button class="btn btn-github" onclick="exportToGitHub()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"></path></svg>
+      Download for GitHub
+    </button>
+  </div>
+</div>
+
+</div>
+
+<script>
+const COLS=10,ROWS=6,FLOORS=3;
+const RATE={regular:40,ev:60,large:70,disabled:20};
+const RATE_REDUCED={regular:30,ev:45,large:55,disabled:15};
+let totalRevenue=0;
+let allFloors=[];
+let currentFloor=0;
+let charts={};
+let highlightedSpot=null;
+
+function makeFloor(floorIdx){
+  const typeMap=[];
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      if(r===0)typeMap.push('disabled');
+      else if(r===1)typeMap.push('ev');
+      else if(r===4)typeMap.push('large');
+      else typeMap.push('regular');
+    }
+  }
+  const spots=Array.from({length:COLS*ROWS},(_,i)=>({
+    id:`F${floorIdx+1}-P${String(i+1).padStart(2,'0')}`,
+    type:typeMap[i],
+    occupied:false,plate:null,duration:null,
+    entryTime:null,usageCount:0,
+    row:Math.floor(i/COLS),col:i%COLS,floor:floorIdx
+  }));
+  const preOcc=floorIdx===0?[2,3,12,13,22,25,30,35]:floorIdx===1?[0,5,10,20,30]:[3,8,15];
+  preOcc.forEach(i=>{if(i<spots.length){spots[i].occupied=true;spots[i].plate='DEMO';spots[i].duration='medium';spots[i].entryTime=Date.now()-3600000;spots[i].usageCount=8;}});
+  return spots;
+}
+
+for(let f=0;f<FLOORS;f++) allFloors.push(makeFloor(f));
+
+function spots(){return allFloors[currentFloor]}
+
+function distScore(s){
+  const rowD=s.row;
+  const colD=Math.min(Math.abs(s.col-0),Math.abs(s.col-(COLS-1)));
+  return rowD*10+colD;
+}
+
+function assignSpot(){
+  const vtype=document.getElementById('v-type').value;
+  const plate=document.getElementById('v-plate').value.trim()||`VH${Math.floor(Math.random()*9000+1000)}`;
+  const dur=document.getElementById('v-dur').value;
+  const floorPref=document.getElementById('v-floor').value;
+
+  let searchFloors=floorPref==='auto'?[...Array(FLOORS).keys()]:[parseInt(floorPref)];
+  let best=null,bestFloorIdx=0;
+
+  for(const fi of searchFloors){
+    let cands=[];
+    const fl=allFloors[fi];
+    if(vtype==='disabled') cands=fl.filter(s=>!s.occupied&&s.type==='disabled');
+    else if(vtype==='ev') cands=fl.filter(s=>!s.occupied&&s.type==='ev');
+    else if(vtype==='large') cands=fl.filter(s=>!s.occupied&&s.type==='large');
+    else{
+      cands=dur==='long'?fl.filter(s=>!s.occupied&&s.type==='regular'&&s.row>=3):fl.filter(s=>!s.occupied&&s.type==='regular');
+    }
+    if(!cands.length) cands=allFloors[fi].filter(s=>!s.occupied&&s.type==='regular');
+    if(cands.length){
+      cands.sort((a,b)=>distScore(a)-distScore(b));
+      if(!best){best=cands[0];bestFloorIdx=fi;}
+      break;
+    }
+  }
+
+  if(!best){addLog(`No spot for ${plate} (${vtype})`,'out');alert('No suitable spots!');return;}
+
+  best.occupied=true;best.plate=plate;best.duration=dur;best.entryTime=Date.now();best.usageCount++;
+  const prevFloor=currentFloor;
+  currentFloor=bestFloorIdx;
+  highlightedSpot=best.id;
+  setTimeout(()=>{highlightedSpot=null;renderLot();},2000);
+
+  const reasons=[];
+  if(vtype==='ev')reasons.push('EV dock');
+  if(vtype==='disabled')reasons.push('closest accessible');
+  if(dur==='long')reasons.push('far from entry — saves premium spots');
+  if(best.row<=1)reasons.push('closest to entry');
+  if(bestFloorIdx!==prevFloor)reasons.push(`Floor ${bestFloorIdx+1}`);
+
+  document.getElementById('assign-box').classList.add('show');
+  document.getElementById('assigned-id').textContent=best.id;
+  document.getElementById('assigned-detail').textContent=`${best.type} spot · row ${best.row+1}${reasons.length?' · '+reasons.join(', '):''}`;
+  document.getElementById('v-plate').value='';
+  addLog(`${plate} → ${best.id} (${best.type}, ${dur})${reasons.length?' · '+reasons[0]:''}`,vtype==='ev'?'ev':'in');
+  renderLot();updateStats();updateExitDropdown();
+}
+
+function exitVehicle(){
+  const id=document.getElementById('exit-spot').value;
+  let found=null;
+  for(const fl of allFloors){const s=fl.find(x=>x.id===id);if(s){found=s;break;}}
+  if(!found||!found.occupied){alert('Spot not found or empty.');return;}
+  const hrs=found.entryTime?Math.max(0.5,Math.round((Date.now()-found.entryTime)/3600000*2)/2):1;
+  const base=Math.min(hrs,3)*RATE[found.type];
+  const extra=Math.max(0,hrs-3)*RATE_REDUCED[found.type];
+  const total=Math.round(base+extra);
+  totalRevenue+=total;
+  addLog(`${found.plate} left ${found.id} · ₹${total} (${hrs}h)`,'out');
+  found.occupied=false;found.plate=null;found.duration=null;found.entryTime=null;
+  renderLot();updateStats();updateExitDropdown();
+}
+
+function calcBill(){
+  const hrs=parseFloat(document.getElementById('bill-hours').value)||1;
+  const type=document.getElementById('bill-type').value;
+  const spotId=document.getElementById('bill-spot').value||'—';
+  const base=Math.min(hrs,3)*RATE[type];
+  const extra=Math.max(0,hrs-3)*RATE_REDUCED[type];
+  const subtotal=Math.round(base+extra);
+  const gst=Math.round(subtotal*0.18);
+  const total=subtotal+gst;
+  const typeLabel={regular:'Regular',ev:'EV + charging',large:'Large vehicle',disabled:'Disability permit'};
+  document.getElementById('bill-output').innerHTML=`
+    <div style="background:#f5f5f3;border-radius:10px;padding:14px;margin-top:4px">
+      <div style="font-size:15px;font-weight:500;text-align:center;margin-bottom:10px">Parking Receipt</div>
+      <div style="font-size:11px;color:#888;text-align:center;margin-bottom:10px">${new Date().toLocaleString()}</div>
+      ${row('Spot',spotId)}${row('Type',typeLabel[type])}${row('Duration',hrs+' hr'+( hrs!==1?'s':''))}
+      ${row('Base rate','₹'+RATE[type]+'/hr')}${row('Subtotal','₹'+subtotal)}${row('GST (18%)','₹'+gst)}
+      <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:16px;font-weight:500;border-top:1px solid #e0dfd8;margin-top:4px"><span>Total</span><span>₹${total}</span></div>
+    </div>`;
+}
+function row(l,v){return`<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:0.5px solid #e0dfd8;font-size:12px"><span style="color:#666">${l}</span><span>${v}</span></div>`;}
+
+function renderLot(){
+  const grid=document.getElementById('lot-grid');
+  grid.style.gridTemplateColumns=`repeat(${COLS},1fr)`;
+  grid.innerHTML='';
+  const entryRow=document.createElement('div');
+  entryRow.style.cssText=`display:grid;grid-template-columns:repeat(${COLS},1fr);gap:3px;margin-bottom:6px`;
+  for(let c=0;c<COLS;c++){
+    const cell=document.createElement('div');
+    cell.className='entry-cell'+(c===0||c===COLS-1?' entry-marker':'');
+    cell.style.height='16px';
+    cell.textContent=c===0?'← IN':c===COLS-1?'OUT →':'';
+    entryRow.appendChild(cell);
+  }
+  grid.appendChild(entryRow);
+  allFloors[currentFloor].forEach((s,i)=>{
+    const el=document.createElement('div');
+    el.className=`spot ${s.occupied?'occupied':'empty'}-${s.type}`;
+    if(highlightedSpot===s.id)el.classList.add('highlighted');
+    const icons={regular:'🚗',ev:'⚡',disabled:'♿',large:'🚛'};
+    const occIcons={regular:'🚗',ev:'🔌',disabled:'♿',large:'🚛'};
+    el.innerHTML=`<div class="spot-icon" style="font-size:11px">${s.occupied?occIcons[s.type]:icons[s.type]}</div><div class="spot-id">${s.id.split('-')[1]}</div>`;
+    el.title=s.occupied?`${s.id} · ${s.plate} (${s.duration})`:`${s.id} · ${s.type} · empty`;
+    el.onclick=()=>showSpotInfo(s);
+    if(i%COLS===0&&i>0){
+      const div=document.createElement('div');
+      div.style.cssText=`grid-column:1/-1;height:6px;background:#e8e7e0;border-radius:2px;margin:3px 0`;
+      grid.appendChild(div);
+    }
+    grid.appendChild(el);
+  });
+  document.getElementById('lot-label').textContent=`Floor ${currentFloor+1} — Parking layout`;
+}
+
+function renderHeatmap(){
+  const container=document.getElementById('heatmap-grid');
+  container.innerHTML='';
+  allFloors.forEach((fl,fi)=>{
+    const label=document.createElement('div');
+    label.style.cssText='font-size:11px;color:#888;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em';
+    label.textContent=`Floor ${fi+1}`;
+    container.appendChild(label);
+    const grid=document.createElement('div');
+    grid.style.cssText=`display:grid;grid-template-columns:repeat(${COLS},1fr);gap:3px`;
+    fl.forEach(s=>{
+      const el=document.createElement('div');
+      el.className='spot';
+      const heat=Math.min(s.usageCount/12,1);
+      let cls='heat-low';
+      if(heat>0.7)cls='heat-max';
+      else if(heat>0.45)cls='heat-high';
+      else if(heat>0.2)cls='heat-med';
+      el.classList.add(cls);
+      el.title=`${s.id} · ${s.usageCount} uses`;
+      el.innerHTML=`<div class="spot-id" style="font-size:8px">${s.usageCount}</div>`;
+      grid.appendChild(el);
+    });
+    container.appendChild(grid);
+  });
+}
+
+function renderAnalytics(){
+  const hours=['6am','7','8','9','10','11','12','1pm','2','3','4','5','6','7','8'];
+  const occ=[5,10,18,28,35,38,42,40,38,35,30,32,28,20,12];
+
+  if(charts.hourly)charts.hourly.destroy();
+  charts.hourly=new Chart(document.getElementById('chart-hourly'),{
+    type:'line',
+    data:{labels:hours,datasets:[{label:'Occupancy %',data:occ,borderColor:'#1b5a96',backgroundColor:'rgba(27,90,150,0.08)',fill:true,tension:0.4,pointRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:60,ticks:{callback:v=>v+'%'}}}}
+  });
+
+  const typeLabels=['Regular','EV','Accessible','Large'];
+  const total=[COLS*ROWS*0.6,COLS*0.6,COLS*0.5,COLS*0.55];
+
+  if(charts.types)charts.types.destroy();
+  charts.types=new Chart(document.getElementById('chart-types'),{
+    type:'bar',
+    data:{labels:typeLabels,datasets:[{label:'Utilisation %',data:total.map(v=>Math.round(v)),backgroundColor:['#7bc88a','#5d9fd4','#9c6dcc','#e0a440'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{max:100,ticks:{callback:v=>v+'%'}}}}
+  });
+
+  if(charts.revenue)charts.revenue.destroy();
+  charts.revenue=new Chart(document.getElementById('chart-revenue'),{
+    type:'bar',
+    data:{labels:['Floor 1','Floor 2','Floor 3'],datasets:[{label:'Revenue (₹)',data:[Math.round(totalRevenue*0.5+1200),Math.round(totalRevenue*0.3+800),Math.round(totalRevenue*0.2+500)],backgroundColor:'#1a1a18',borderWidth:0,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>'₹'+v}}}}
+  });
+}
+
+function showSpotInfo(s){
+  document.getElementById('assign-box').classList.add('show');
+  document.getElementById('assigned-id').textContent=s.id;
+  if(s.occupied){
+    const hrs=s.entryTime?Math.round((Date.now()-s.entryTime)/60000):0;
+    document.getElementById('assigned-detail').textContent=`Occupied by ${s.plate} · ${s.type} · ${hrs}min elapsed`;
+  } else {
+    document.getElementById('assigned-detail').textContent=`Empty ${s.type} spot · row ${s.row+1}, col ${s.col+1}`;
+  }
+}
+
+function updateStats(){
+  let total=0,occ=0,evOcc=0;
+  allFloors.forEach(fl=>{fl.forEach(s=>{total++;if(s.occupied){occ++;if(s.type==='ev')evOcc++;}});});
+  document.getElementById('s-total').textContent=total;
+  document.getElementById('s-avail').textContent=total-occ;
+  document.getElementById('s-occ').textContent=occ;
+  document.getElementById('s-ev').textContent=evOcc;
+  document.getElementById('s-pct').textContent=Math.round(occ/total*100)+'%';
+  document.getElementById('s-rev').textContent='₹'+totalRevenue.toLocaleString();
+}
+
+function updateExitDropdown(){
+  const sel=document.getElementById('exit-spot');
+  const prev=sel.value;
+  sel.innerHTML='';
+  const occupied=[];
+  allFloors.forEach(fl=>fl.filter(s=>s.occupied&&s.plate!=='DEMO').forEach(s=>occupied.push(s)));
+  occupied.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=`${s.id} — ${s.plate}`;sel.appendChild(o);});
+  if(prev)sel.value=prev;
+}
+
+function buildFloorSwitcher(){
+  const el=document.getElementById('floor-switcher');
+  el.innerHTML='';
+  for(let i=0;i<FLOORS;i++){
+    const btn=document.createElement('div');
+    btn.className='floor-btn'+(i===currentFloor?' active':'');
+    btn.textContent=`Floor ${i+1}`;
+    btn.onclick=()=>{currentFloor=i;buildFloorSwitcher();renderLot();};
+    el.appendChild(btn);
+  }
+}
+
+function addLog(msg,type=''){
+  const log=document.getElementById('log');
+  const ts=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const el=document.createElement('div');
+  el.className=`log-entry ${type}`;
+  el.textContent=`${ts}  ${msg}`;
+  log.prepend(el);
+  if(log.children.length>40)log.removeChild(log.lastChild);
+}
+
+function switchTab(tab){
+  ['lot','heatmap','analytics','billing'].forEach(t=>{
+    document.getElementById('main-'+t).style.display=t===tab?'block':'none';
+  });
+  document.querySelectorAll('.tab').forEach((el,i)=>{
+    el.classList.toggle('active',['lot','heatmap','analytics','billing'][i]===tab);
+  });
+  if(tab==='heatmap')renderHeatmap();
+  if(tab==='analytics')renderAnalytics();
+}
+
+function exportToGitHub(){
+  const src=document.documentElement.outerHTML;
+  const blob=new Blob([src],{type:'text/html'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='smart_parking_simulator.html';a.click();
+  URL.revokeObjectURL(url);
+  addLog('Exported smart_parking_simulator.html for GitHub','in');
+}
+
+function updateClock(){
+  document.getElementById('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+buildFloorSwitcher();
+renderLot();
+updateStats();
+updateExitDropdown();
+setInterval(updateClock,1000);updateClock();
+addLog('SmartPark online — 3 floors, 180 spots ready','in');
+</script>
+
+
+</body></html>
